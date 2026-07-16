@@ -226,4 +226,51 @@ describe("elementToBlocks", () => {
       { type: "list", ordered: false, items: ["텍스트"] },
     ]);
   });
+
+  // Regression: Fix round 4, bug 1 — an INLINE_TAGS wrapper (<a>, <span>, ...)
+  // containing block-level descendants used to be pushed whole into the
+  // inline buffer and flattened by getVisibleText, merging separate
+  // paragraphs/headings/lists into one run-on paragraph.
+  it("splits an <a> wrapping two <p> siblings into two separate paragraphs", () => {
+    const blocks = elementToBlocks(
+      rootOf(`<a href="#"><p>문단하나</p><p>문단둘</p></a>`),
+    );
+    expect(blocks).toEqual([
+      { type: "paragraph", text: "문단하나" },
+      { type: "paragraph", text: "문단둘" },
+    ]);
+  });
+
+  it("splits an <a> wrapping an <h3> and a <ul> into a heading block and a list block", () => {
+    const blocks = elementToBlocks(
+      rootOf(
+        `<a href="#"><h3>카드제목</h3><ul><li>항목1</li><li>항목2</li></ul></a>`,
+      ),
+    );
+    expect(blocks).toEqual([
+      { type: "heading", level: 3, text: "카드제목" },
+      { type: "list", ordered: false, items: ["항목1", "항목2"] },
+    ]);
+  });
+
+  it("still buffers an inline element with no block descendants as before", () => {
+    const blocks = elementToBlocks(
+      rootOf(`<div>텍스트<a href="#">링크</a>이후</div>`),
+    );
+    expect(blocks).toEqual([{ type: "paragraph", text: "텍스트링크이후" }]);
+  });
+
+  // Regression: Fix round 4, bug 2 — the ul/ol branch used
+  // querySelectorAll("li"), which reaches through nested lists, so a
+  // sub-list's <li> was double-counted: once merged into its parent <li>'s
+  // text with no separator, and again as a bogus top-level item.
+  it("does not duplicate or run together items from a nested list", () => {
+    const blocks = elementToBlocks(
+      rootOf(`<ol><li>1<ul><li>1a</li><li>1b</li></ul></li><li>2</li></ol>`),
+    );
+    expect(blocks).toEqual([
+      { type: "list", ordered: true, items: ["1", "2"] },
+      { type: "list", ordered: false, items: ["1a", "1b"] },
+    ]);
+  });
 });

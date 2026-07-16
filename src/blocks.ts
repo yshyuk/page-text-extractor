@@ -50,6 +50,24 @@ export function elementToBlocks(root: Element): Block[] {
     }
   };
 
+  // el의 텍스트를 textContent처럼 이어붙이되, script/style/noscript/template
+  // 서브트리는 통째로 제외한다. p/heading/blockquote/li가 블록 텍스트를 뽑을 때
+  // "el.textContent"를 직접 쓰면 그 안에 중첩된 skip 태그의 원문(JS/CSS 등)까지
+  // 그대로 섞여 들어오므로, 그 대신 항상 이 함수를 사용한다.
+  const getVisibleText = (el: Element): string => {
+    let out = "";
+    for (const node of Array.from(el.childNodes)) {
+      if (node.nodeType === 3) {
+        out += node.textContent ?? "";
+      } else if (node.nodeType === 1) {
+        const child = node as Element;
+        if (SKIP_TAGS.has(child.tagName.toLowerCase())) continue;
+        out += getVisibleText(child);
+      }
+    }
+    return out;
+  };
+
   const walk = (el: Element) => {
     // 블록 요소를 만나기 전까지의 텍스트 노드 + 인라인 요소(및 그 안의 단독 이미지)를
     // 문서 순서대로 모아두는 버퍼. 블록 요소를 만나거나 순회가 끝나면 하나의 문단으로 flush.
@@ -68,7 +86,9 @@ export function elementToBlocks(root: Element): Block[] {
           emitImagesWithin(elNode);
         }
       }
-      const text = buffer.map((n) => n.textContent ?? "").join("");
+      const text = buffer
+        .map((n) => (n.nodeType === 3 ? n.textContent ?? "" : getVisibleText(n as Element)))
+        .join("");
       pushParagraph(text);
       buffer = [];
     };
@@ -91,23 +111,23 @@ export function elementToBlocks(root: Element): Block[] {
       } else if (/^h[1-6]$/.test(tag)) {
         flushBuffer();
         emitImagesWithin(elChild);
-        const text = cleanText(elChild.textContent);
+        const text = cleanText(getVisibleText(elChild));
         if (text) blocks.push({ type: "heading", level: Number(tag[1]), text });
       } else if (tag === "p") {
         flushBuffer();
         emitImagesWithin(elChild);
-        pushParagraph(elChild.textContent ?? "");
+        pushParagraph(getVisibleText(elChild));
       } else if (tag === "ul" || tag === "ol") {
         flushBuffer();
         emitImagesWithin(elChild);
         const items = Array.from(elChild.querySelectorAll("li"))
-          .map((li) => cleanText(li.textContent))
+          .map((li) => cleanText(getVisibleText(li)))
           .filter((t) => t.length > 0);
         if (items.length) blocks.push({ type: "list", ordered: tag === "ol", items });
       } else if (tag === "blockquote") {
         flushBuffer();
         emitImagesWithin(elChild);
-        const text = cleanText(elChild.textContent);
+        const text = cleanText(getVisibleText(elChild));
         if (text) blocks.push({ type: "quote", text });
       } else if (tag === "img" || INLINE_TAGS.has(tag)) {
         // 단독 이미지 / 인라인 요소 — 버퍼에 모아뒀다가 문서 순서대로 문단화

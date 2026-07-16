@@ -198,4 +198,32 @@ describe("elementToBlocks", () => {
       { type: "image", index: 1 },
     ]);
   });
+
+  // Regression: Fix round 3 — script/style nested *directly inside* a
+  // text-bearing block (p/blockquote/li) leaked their raw source into that
+  // block's text, because those branches read el.textContent directly, and
+  // textContent aggregates every descendant text node including skip-tag
+  // subtrees. Fix round 2 only closed the sibling/querySelectorAll paths.
+  it("does not leak <script> source nested inside a <p> into the paragraph text", () => {
+    const blocks = elementToBlocks(
+      rootOf(`<p>본문<script>var s="leak";</script></p>`),
+    );
+    expect(blocks).toEqual([{ type: "paragraph", text: "본문" }]);
+  });
+
+  it("does not leak <style> CSS nested inside a <blockquote> into the quote text", () => {
+    const blocks = elementToBlocks(
+      rootOf(`<blockquote>인용<style>.a{color:red}</style></blockquote>`),
+    );
+    expect(blocks).toEqual([{ type: "quote", text: "인용" }]);
+  });
+
+  it("does not leak <script> source nested inside an <li> into the list item text", () => {
+    const blocks = elementToBlocks(
+      rootOf(`<ul><li>텍스트<script>x</script></li></ul>`),
+    );
+    expect(blocks).toEqual([
+      { type: "list", ordered: false, items: ["텍스트"] },
+    ]);
+  });
 });

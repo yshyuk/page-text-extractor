@@ -17,7 +17,10 @@ export function validateTargetUrl(input: string): URL {
 }
 
 function isBlockedHost(hostname: string): boolean {
-  const h = hostname.toLowerCase().replace(/\.$/, "");
+  // 후행 점(FQDN 루트 표기)은 개수와 무관하게 전부 제거한다.
+  // 정규식이 마지막 점 하나만 제거하면 "127.0.0.1.." 같은 이중 점 호스트가
+  // IPv4/서픽스 검사 어디에도 매칭되지 않아 차단을 우회할 수 있다.
+  const h = hostname.toLowerCase().replace(/\.+$/, "");
   // IPv6 리터럴은 대역 판별이 복잡하므로 전부 차단 (일반 웹페이지는 도메인으로 접근)
   if (h.startsWith("[") || h.includes(":")) return true;
   if (h === "localhost" || h.endsWith(".localhost")) return true;

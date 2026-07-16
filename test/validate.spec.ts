@@ -57,4 +57,11 @@ describe("validateTargetUrl", () => {
     expectRejected("http://[fd00::1]/");
     expectRejected("http://[2606:4700::1111]/");
   });
+
+  it("rejects hostnames with trailing dots regardless of count (FQDN root-dot bypass)", () => {
+    expectRejected("http://127.0.0.1./");
+    expectRejected("http://127.0.0.1../");
+    expectRejected("http://localhost./");
+    expectRejected("http://localhost../");
+  });
 });

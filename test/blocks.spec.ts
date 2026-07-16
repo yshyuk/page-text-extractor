@@ -69,4 +69,83 @@ describe("elementToBlocks", () => {
       { type: "paragraph", text: "본문" },
     ]);
   });
+
+  // Regression: Finding 1 — bare text / inline runs mixed with a block-level
+  // sibling used to be dropped entirely instead of becoming their own paragraph.
+  it("keeps bare text and inline content that precedes a block-level sibling", () => {
+    const blocks = elementToBlocks(
+      rootOf(`<div>텍스트<b>강조</b><p>문단</p></div>`),
+    );
+    expect(blocks).toEqual([
+      { type: "paragraph", text: "텍스트강조" },
+      { type: "paragraph", text: "문단" },
+    ]);
+  });
+
+  it("keeps a lone inline element's text that precedes a block-level sibling", () => {
+    const blocks = elementToBlocks(
+      rootOf(`<div><span>중요:</span><p>내용</p></div>`),
+    );
+    expect(blocks).toEqual([
+      { type: "paragraph", text: "중요:" },
+      { type: "paragraph", text: "내용" },
+    ]);
+  });
+
+  // Regression: Finding 2 — only <p> scanned for nested images; other block
+  // types silently dropped the image and desynced every later index.
+  it("extracts an image nested inside a blockquote, before the quote text", () => {
+    const blocks = elementToBlocks(
+      rootOf(`<blockquote>인용 <img src="q.jpg"> 텍스트</blockquote>`),
+    );
+    expect(blocks).toEqual([
+      { type: "image", index: 1 },
+      { type: "quote", text: "인용 텍스트" },
+    ]);
+  });
+
+  it("extracts an image nested inside a heading, before the heading text", () => {
+    const blocks = elementToBlocks(rootOf(`<h2>제목 <img src="h.jpg"></h2>`));
+    expect(blocks).toEqual([
+      { type: "image", index: 1 },
+      { type: "heading", level: 2, text: "제목" },
+    ]);
+  });
+
+  it("extracts an image nested inside a list item, before the list block", () => {
+    const blocks = elementToBlocks(
+      rootOf(`<ul><li>항목1</li><li>이미지<img src="l.jpg"></li></ul>`),
+    );
+    expect(blocks).toEqual([
+      { type: "image", index: 1 },
+      { type: "list", ordered: false, items: ["항목1", "이미지"] },
+    ]);
+  });
+
+  // Design decision: an image inside an inline element within a bare
+  // text/inline run (e.g. <a><img></a>) is emitted before the merged
+  // paragraph, same convention as images nested in <p>.
+  it("extracts an image nested inside an inline element within a text run", () => {
+    const blocks = elementToBlocks(
+      rootOf(`<div>텍스트<a><img src="a.jpg"></a>이후</div>`),
+    );
+    expect(blocks).toEqual([
+      { type: "image", index: 1 },
+      { type: "paragraph", text: "텍스트이후" },
+    ]);
+  });
+
+  it("numbers images across mixed text runs and blocks in document order", () => {
+    const blocks = elementToBlocks(
+      rootOf(
+        `<div>앞<img src="1.jpg">뒤</div><blockquote>인용<img src="2.jpg"></blockquote>`,
+      ),
+    );
+    expect(blocks).toEqual([
+      { type: "image", index: 1 },
+      { type: "paragraph", text: "앞뒤" },
+      { type: "image", index: 2 },
+      { type: "quote", text: "인용" },
+    ]);
+  });
 });

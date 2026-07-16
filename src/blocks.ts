@@ -30,40 +30,84 @@ export function elementToBlocks(root: Element): Block[] {
     if (t) blocks.push({ type: "paragraph", text: t });
   };
 
+  const pushImage = () => {
+    blocks.push({ type: "image", index: ++imageIndex });
+  };
+
+  // el 자손에 있는 모든 img를 문서 순서대로 image 블록으로 방출.
+  // (기존 규칙: 블록 안에 이미지가 있으면 그 블록의 텍스트보다 먼저 나온다)
+  const emitImagesWithin = (el: Element) => {
+    for (const _img of Array.from(el.querySelectorAll("img"))) {
+      pushImage();
+    }
+  };
+
   const walk = (el: Element) => {
-    for (const child of Array.from(el.children)) {
-      const tag = child.tagName.toLowerCase();
+    // 블록 요소를 만나기 전까지의 텍스트 노드 + 인라인 요소(및 그 안의 단독 이미지)를
+    // 문서 순서대로 모아두는 버퍼. 블록 요소를 만나거나 순회가 끝나면 하나의 문단으로 flush.
+    let buffer: Node[] = [];
+
+    const flushBuffer = () => {
+      if (buffer.length === 0) return;
+      // 버퍼 안(직접 혹은 인라인 요소에 중첩되어)에 있는 이미지를 먼저 방출 —
+      // p/heading/quote/list와 동일하게 "이미지가 텍스트보다 먼저" 규칙을 적용.
+      for (const node of buffer) {
+        if (node.nodeType !== 1) continue;
+        const elNode = node as Element;
+        if (elNode.tagName.toLowerCase() === "img") {
+          pushImage();
+        } else {
+          emitImagesWithin(elNode);
+        }
+      }
+      const text = buffer.map((n) => n.textContent ?? "").join("");
+      pushParagraph(text);
+      buffer = [];
+    };
+
+    for (const child of Array.from(el.childNodes)) {
+      if (child.nodeType === 3) {
+        // 순수 텍스트 노드 — 인라인 런 버퍼에 추가 (부모 레벨에서 처리)
+        buffer.push(child);
+        continue;
+      }
+      if (child.nodeType !== 1) continue; // 주석 등은 무시
+
+      const elChild = child as Element;
+      const tag = elChild.tagName.toLowerCase();
+
       if (/^h[1-6]$/.test(tag)) {
-        const text = cleanText(child.textContent);
+        flushBuffer();
+        emitImagesWithin(elChild);
+        const text = cleanText(elChild.textContent);
         if (text) blocks.push({ type: "heading", level: Number(tag[1]), text });
       } else if (tag === "p") {
-        for (const _img of Array.from(child.querySelectorAll("img"))) {
-          blocks.push({ type: "image", index: ++imageIndex });
-        }
-        pushParagraph(child.textContent ?? "");
+        flushBuffer();
+        emitImagesWithin(elChild);
+        pushParagraph(elChild.textContent ?? "");
       } else if (tag === "ul" || tag === "ol") {
-        const items = Array.from(child.querySelectorAll("li"))
+        flushBuffer();
+        emitImagesWithin(elChild);
+        const items = Array.from(elChild.querySelectorAll("li"))
           .map((li) => cleanText(li.textContent))
           .filter((t) => t.length > 0);
         if (items.length) blocks.push({ type: "list", ordered: tag === "ol", items });
       } else if (tag === "blockquote") {
-        const text = cleanText(child.textContent);
+        flushBuffer();
+        emitImagesWithin(elChild);
+        const text = cleanText(elChild.textContent);
         if (text) blocks.push({ type: "quote", text });
-      } else if (tag === "img") {
-        blocks.push({ type: "image", index: ++imageIndex });
-      } else if (INLINE_TAGS.has(tag)) {
-        // 부모 레벨에서 처리됨 — 단독으로 만나면 무시
+      } else if (tag === "img" || INLINE_TAGS.has(tag)) {
+        // 단독 이미지 / 인라인 요소 — 버퍼에 모아뒀다가 문서 순서대로 문단화
+        buffer.push(elChild);
       } else {
-        const childTags = Array.from(child.children).map((c) => c.tagName.toLowerCase());
-        const hasImg = child.querySelector("img") !== null;
-        if (childTags.every((t) => INLINE_TAGS.has(t)) && !hasImg) {
-          // 자식이 인라인 요소뿐이면 (예: 텍스트 + <br>) 하나의 문단으로 취급
-          pushParagraph(child.textContent ?? "");
-        } else {
-          walk(child);
-        }
+        // 컨테이너(div 등) — 지금까지 모인 인라인 런을 먼저 flush한 뒤 재귀
+        flushBuffer();
+        walk(elChild);
       }
     }
+
+    flushBuffer();
   };
 
   walk(root);

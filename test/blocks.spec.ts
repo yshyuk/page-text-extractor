@@ -148,4 +148,54 @@ describe("elementToBlocks", () => {
       { type: "quote", text: "인용" },
     ]);
   });
+
+  // Regression: Fix round 2, bug 1 — <script> source text was walked into as
+  // a generic container and its text node flushed as a paragraph, leaking
+  // raw JS into the extracted body text.
+  it("does not render <script> source code as body text", () => {
+    const blocks = elementToBlocks(
+      rootOf(`<p>본문</p><script>var secret = "eval me";</script>`),
+    );
+    expect(blocks).toEqual([{ type: "paragraph", text: "본문" }]);
+  });
+
+  // Regression: Fix round 2, bug 2 — same mechanism as bug 1, but for <style>.
+  it("does not render <style> CSS as body text", () => {
+    const blocks = elementToBlocks(
+      rootOf(`<style>.a{color:red}</style><p>본문</p>`),
+    );
+    expect(blocks).toEqual([{ type: "paragraph", text: "본문" }]);
+  });
+
+  // Regression: Fix round 2, bug 3 — Naver commonly emits a lazy-loaded
+  // <img data-src> plus a <noscript><img src></noscript> fallback for the
+  // *same* visual image; both used to be counted, double-numbering images
+  // and desyncing every later index.
+  it("does not double-count a <noscript> lazy-load fallback image", () => {
+    const blocks = elementToBlocks(
+      rootOf(
+        `<img data-src="real.jpg"><noscript><img src="real.jpg"></noscript><p>뒤</p>`,
+      ),
+    );
+    expect(blocks).toEqual([
+      { type: "image", index: 1 },
+      { type: "paragraph", text: "뒤" },
+    ]);
+  });
+
+  // Regression: Fix round 2 — an <img> inside <noscript> must not be counted
+  // even when reached indirectly via emitImagesWithin's querySelectorAll("img")
+  // scan from an ancestor block element (blockquote here), not just when
+  // <noscript> itself is a direct sibling in the container/recursion path.
+  it("does not count an <img> inside <noscript> reached via querySelectorAll from an ancestor block", () => {
+    const blocks = elementToBlocks(
+      rootOf(
+        `<blockquote>인용<noscript><img src="n.jpg"></noscript></blockquote><p><img src="real.jpg"></p>`,
+      ),
+    );
+    expect(blocks).toEqual([
+      { type: "quote", text: "인용" },
+      { type: "image", index: 1 },
+    ]);
+  });
 });

@@ -17,6 +17,11 @@ const INLINE_TAGS = new Set([
   "sub", "sup", "code", "mark", "font", "wbr",
 ]);
 
+// 사용자에게 보이는 본문이 절대 아닌 요소 — 순회 자체에서 완전히 제외한다.
+// (텍스트로도, 이미지 카운트로도 절대 기여하지 않아야 함)
+const SKIP_TAGS = new Set(["script", "style", "noscript", "template"]);
+const SKIP_SELECTOR = Array.from(SKIP_TAGS).join(", ");
+
 export function cleanText(s: string | null | undefined): string {
   return (s ?? "").replace(/[​‌‍﻿]/g, "").replace(/\s+/g, " ").trim();
 }
@@ -36,8 +41,11 @@ export function elementToBlocks(root: Element): Block[] {
 
   // el 자손에 있는 모든 img를 문서 순서대로 image 블록으로 방출.
   // (기존 규칙: 블록 안에 이미지가 있으면 그 블록의 텍스트보다 먼저 나온다)
+  // querySelectorAll은 script/style/noscript/template 내부까지 뚫고 들어가므로,
+  // (예: <noscript><img></noscript> lazy-load 대체 이미지) 그런 img는 제외한다.
   const emitImagesWithin = (el: Element) => {
-    for (const _img of Array.from(el.querySelectorAll("img"))) {
+    for (const img of Array.from(el.querySelectorAll("img"))) {
+      if (img.closest(SKIP_SELECTOR)) continue;
       pushImage();
     }
   };
@@ -76,7 +84,11 @@ export function elementToBlocks(root: Element): Block[] {
       const elChild = child as Element;
       const tag = elChild.tagName.toLowerCase();
 
-      if (/^h[1-6]$/.test(tag)) {
+      if (SKIP_TAGS.has(tag)) {
+        // script/style/noscript/template — 서브트리 전체를 완전히 건너뜀.
+        // 버퍼에도 넣지 않고, 재귀도 하지 않고, 이미지 카운트도 하지 않는다.
+        continue;
+      } else if (/^h[1-6]$/.test(tag)) {
         flushBuffer();
         emitImagesWithin(elChild);
         const text = cleanText(elChild.textContent);

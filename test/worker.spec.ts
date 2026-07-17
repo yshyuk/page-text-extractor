@@ -139,13 +139,26 @@ describe("worker", () => {
   // Finding 2: env.RATE_LIMITER 가드는 옵셔널이라, wrangler.jsonc에서 바인딩이 빠지거나
   // 오타가 나도 런타임 에러 없이 조용히 레이트 리밋이 사라질 수 있다. 이 테스트는 배포 설정
   // 파일 자체를 검사해서, 그런 config drift가 나면 CI가 시끄럽게 실패하도록 한다.
+  //
+  // limit/period 값도 함께 검사한다: 바인딩 이름/타입만 확인하면 이 테스트를 그대로 둔 채
+  // simple.limit을 예컨대 999999로 바꿔서 사실상 무제한으로 풀어버리는 config drift가
+  // 조용히 통과한다 — 이 엔드포인트는 인증 없이 임의의 URL을 fetch하는 공개 API라
+  // 남용 방지 값 자체가 보안 설정이다.
   it("wrangler.jsonc declares the RATE_LIMITER binding (guards against config drift)", () => {
     const config = JSON.parse(stripJsonComments(wranglerRaw)) as {
-      unsafe?: { bindings?: Array<{ name: string; type: string }> };
+      unsafe?: {
+        bindings?: Array<{
+          name: string;
+          type: string;
+          simple?: { limit?: number; period?: number };
+        }>;
+      };
     };
     const bindings = config.unsafe?.bindings ?? [];
     const rateLimiterBinding = bindings.find((b) => b.name === "RATE_LIMITER");
     expect(rateLimiterBinding).toBeDefined();
     expect(rateLimiterBinding?.type).toBe("ratelimit");
+    expect(rateLimiterBinding?.simple?.limit).toBe(10);
+    expect(rateLimiterBinding?.simple?.period).toBe(60);
   });
 });

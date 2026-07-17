@@ -45,18 +45,34 @@ function setStatus(message, isError) {
   statusEl.classList.toggle("error", isError);
 }
 
+// http/https 스킴만 허용 — 브라우저가 href를 해석할 때 쓰는 것과 동일한 URL 파서로 검사
+function isHttpUrl(value) {
+  try {
+    const parsed = new URL(value);
+    return parsed.protocol === "http:" || parsed.protocol === "https:";
+  } catch {
+    return false;
+  }
+}
+
 function renderResult(data, originalUrl) {
   titleEl.textContent = data.title || "(제목 없음)";
 
   metaEl.textContent = "";
   const parts = [data.author, data.publishedAt].filter(Boolean).join(" · ");
   if (parts) metaEl.append(parts + " · ");
-  const link = document.createElement("a");
-  link.href = originalUrl;
-  link.target = "_blank";
-  link.rel = "noopener noreferrer";
-  link.textContent = `원본 보기 (${data.source})`;
-  metaEl.append(link);
+  const linkText = `원본 보기 (${data.source})`;
+  if (isHttpUrl(originalUrl)) {
+    const link = document.createElement("a");
+    link.href = originalUrl;
+    link.target = "_blank";
+    link.rel = "noopener noreferrer";
+    link.textContent = linkText;
+    metaEl.append(link);
+  } else {
+    // http/https가 아닌 스킴(javascript:, data: 등)은 href로 만들지 않고 일반 텍스트로 표시
+    metaEl.append(linkText);
+  }
 
   bodyEl.textContent = "";
   const plainLines = [data.title || ""];
@@ -99,7 +115,7 @@ function renderBlock(block) {
     }
     default: {
       const p = document.createElement("p");
-      p.textContent = block.text;
+      p.textContent = block.text ?? "";
       return p;
     }
   }
@@ -112,7 +128,7 @@ function blockToPlainText(block) {
     case "image":
       return `[이미지 ${block.index}]`;
     default:
-      return block.text;
+      return block.text ?? "";
   }
 }
 

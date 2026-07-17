@@ -15,7 +15,7 @@ form.addEventListener("submit", async (e) => {
   const url = input.value.trim();
   if (!url) return;
 
-  setStatus("추출하는 중...", false);
+  setStatus("추출하는 중...", false, true);
   resultEl.hidden = true;
   submitBtn.disabled = true;
 
@@ -39,10 +39,22 @@ form.addEventListener("submit", async (e) => {
   }
 });
 
-function setStatus(message, isError) {
+function setStatus(message, isError, isLoading = false) {
   statusEl.hidden = false;
-  statusEl.textContent = message;
   statusEl.classList.toggle("error", isError);
+  statusEl.classList.toggle("loading", isLoading);
+
+  // innerHTML/문자열 템플릿을 쓰지 않고 DOM API로만 구성한다(이 프론트엔드의 XSS 방어 원칙).
+  // 로딩 중일 때만 장식용 스피너를 텍스트 앞에 붙인다 — 스피너는 aria-hidden이라
+  // #status의 aria-live 알림에는 영향을 주지 않고, 로딩 중이 아닐 때(에러 등)는 붙지 않는다.
+  statusEl.textContent = "";
+  if (isLoading) {
+    const spinner = document.createElement("span");
+    spinner.className = "spinner";
+    spinner.setAttribute("aria-hidden", "true");
+    statusEl.append(spinner);
+  }
+  statusEl.append(document.createTextNode(message));
 }
 
 // http/https 스킴만 허용 — 브라우저가 href를 해석할 때 쓰는 것과 동일한 URL 파서로 검사

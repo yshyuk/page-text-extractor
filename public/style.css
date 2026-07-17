@@ -58,6 +58,28 @@ button:disabled { opacity: 0.5; cursor: default; }
 
 .status { margin-top: 20px; padding: 14px 16px; border-radius: 10px; background: var(--surface); border: 1px solid var(--border); }
 .status.error { color: #dc2626; }
+.status.loading { display: flex; align-items: center; gap: 10px; }
+
+/* 로딩 중에만 텍스트 옆에 붙는 순수 CSS 스피너. 장식용(aria-hidden)이라 스크린 리더에는
+   #status의 aria-live 텍스트만 읽힌다. --accent/--border를 그대로 쓰므로 다크모드에서도
+   자동으로 맞는 색을 쓴다. */
+.spinner {
+  width: 16px;
+  height: 16px;
+  flex-shrink: 0;
+  border: 2px solid var(--border);
+  border-top-color: var(--accent);
+  border-radius: 50%;
+  animation: spinner-rotate 0.8s linear infinite;
+}
+
+@keyframes spinner-rotate {
+  to { transform: rotate(360deg); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .spinner { animation: none; }
+}
 
 .result { margin-top: 28px; background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 28px; }
 .result-toolbar { display: flex; justify-content: flex-end; margin-bottom: 12px; }

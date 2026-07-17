@@ -1,4 +1,5 @@
-import { describe, expect, it } from "vitest";
+import { Readability } from "@mozilla/readability";
+import { describe, expect, it, vi } from "vitest";
 import { ExtractError } from "../src/errors";
 import { extractGeneric } from "../src/extractors/generic";
 
@@ -49,6 +50,21 @@ describe("extractGeneric", () => {
       expect(e).toBeInstanceOf(ExtractError);
       expect((e as ExtractError).code).toBe("EMPTY_CONTENT");
       expect((e as ExtractError).status).toBe(422);
+    }
+  });
+
+  it("propagates an unexpected parse() failure instead of masking it as EMPTY_CONTENT", () => {
+    // linkedom/Readability DOM API 불일치 등으로 parse()가 예기치 않게 throw하는 상황을 재현.
+    // 이런 경우는 "본문 없음"(422)이 아니라 진짜 오류(500)로 전파되어야 한다.
+    const parseSpy = vi.spyOn(Readability.prototype, "parse").mockImplementation(() => {
+      throw new TypeError("boom: unexpected DOM API mismatch");
+    });
+    try {
+      expect(() =>
+        extractGeneric(ARTICLE_HTML, "https://news.example.com/article/1"),
+      ).toThrow(TypeError);
+    } finally {
+      parseSpy.mockRestore();
     }
   });
 });

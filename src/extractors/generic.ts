@@ -21,22 +21,21 @@ export function extractGeneric(html: string, url: string): ExtractResult {
   void url;
   const { document } = parseHTML(html);
 
-  let article: {
+  // linkedom의 Document는 Readability가 요구하는 DOM 서브셋을 충족한다.
+  // parse()는 "본문 없음"을 예외가 아니라 null 반환으로 표현하므로 여기서는
+  // try/catch로 감싸지 않는다 — 여기서 던지는 예외는 linkedom/Readability의
+  // DOM API 불일치, 내부 버그 등 진짜 예상치 못한 오류이며, EMPTY_CONTENT(422)로
+  // 뭉뚱그리지 않고 그대로 전파해 Worker 핸들러가 500(INTERNAL)으로 처리하게 한다.
+  const article: {
     title?: string | null;
     byline?: string | null;
     content?: string | null;
     textContent?: string | null;
     length?: number | null;
     publishedTime?: string | null;
-  } | null = null;
-  try {
-    // linkedom의 Document는 Readability가 요구하는 DOM 서브셋을 충족한다
-    article = new Readability(document as unknown as Document, {
-      charThreshold: CHAR_THRESHOLD,
-    }).parse();
-  } catch {
-    throw EMPTY();
-  }
+  } | null = new Readability(document as unknown as Document, {
+    charThreshold: CHAR_THRESHOLD,
+  }).parse();
   if (!article?.content) throw EMPTY();
   if ((article.length ?? 0) < CHAR_THRESHOLD) throw EMPTY();
 

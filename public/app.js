@@ -1,0 +1,127 @@
+const form = document.getElementById("extract-form");
+const input = document.getElementById("url-input");
+const submitBtn = document.getElementById("submit-btn");
+const statusEl = document.getElementById("status");
+const resultEl = document.getElementById("result");
+const titleEl = document.getElementById("result-title");
+const metaEl = document.getElementById("result-meta");
+const bodyEl = document.getElementById("result-body");
+const copyBtn = document.getElementById("copy-btn");
+
+let currentPlainText = "";
+
+form.addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const url = input.value.trim();
+  if (!url) return;
+
+  setStatus("추출하는 중...", false);
+  resultEl.hidden = true;
+  submitBtn.disabled = true;
+
+  try {
+    const res = await fetch("/api/extract", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ url }),
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      setStatus(data.error?.message ?? "추출 중 오류가 발생했어요", true);
+      return;
+    }
+    renderResult(data, url);
+    statusEl.hidden = true;
+  } catch {
+    setStatus("서버에 연결할 수 없어요", true);
+  } finally {
+    submitBtn.disabled = false;
+  }
+});
+
+function setStatus(message, isError) {
+  statusEl.hidden = false;
+  statusEl.textContent = message;
+  statusEl.classList.toggle("error", isError);
+}
+
+function renderResult(data, originalUrl) {
+  titleEl.textContent = data.title || "(제목 없음)";
+
+  metaEl.textContent = "";
+  const parts = [data.author, data.publishedAt].filter(Boolean).join(" · ");
+  if (parts) metaEl.append(parts + " · ");
+  const link = document.createElement("a");
+  link.href = originalUrl;
+  link.target = "_blank";
+  link.rel = "noopener noreferrer";
+  link.textContent = `원본 보기 (${data.source})`;
+  metaEl.append(link);
+
+  bodyEl.textContent = "";
+  const plainLines = [data.title || ""];
+  for (const block of data.blocks) {
+    bodyEl.append(renderBlock(block));
+    plainLines.push(blockToPlainText(block));
+  }
+  currentPlainText = plainLines.filter(Boolean).join("\n\n");
+  resultEl.hidden = false;
+}
+
+// textContent만 사용해 렌더링 — 원본 HTML을 삽입하지 않으므로 XSS 안전
+function renderBlock(block) {
+  switch (block.type) {
+    case "heading": {
+      const level = Math.min(Math.max(block.level + 1, 3), 6);
+      const h = document.createElement(`h${level}`);
+      h.textContent = block.text;
+      return h;
+    }
+    case "list": {
+      const list = document.createElement(block.ordered ? "ol" : "ul");
+      for (const item of block.items) {
+        const li = document.createElement("li");
+        li.textContent = item;
+        list.append(li);
+      }
+      return list;
+    }
+    case "quote": {
+      const q = document.createElement("blockquote");
+      q.textContent = block.text;
+      return q;
+    }
+    case "image": {
+      const span = document.createElement("span");
+      span.className = "image-placeholder";
+      span.textContent = `[이미지 ${block.index}]`;
+      return span;
+    }
+    default: {
+      const p = document.createElement("p");
+      p.textContent = block.text;
+      return p;
+    }
+  }
+}
+
+function blockToPlainText(block) {
+  switch (block.type) {
+    case "list":
+      return block.items.map((item) => `- ${item}`).join("\n");
+    case "image":
+      return `[이미지 ${block.index}]`;
+    default:
+      return block.text;
+  }
+}
+
+copyBtn.addEventListener("click", async () => {
+  try {
+    await navigator.clipboard.writeText(currentPlainText);
+    copyBtn.textContent = "복사됨!";
+  } catch {
+    copyBtn.textContent = "복사 실패";
+  }
+  setTimeout(() => (copyBtn.textContent = "전체 복사"), 1500);
+});

@@ -1,7 +1,11 @@
 import { parseHTML } from "linkedom";
 import { describe, expect, it } from "vitest";
-import { elementToBlocks, cleanText } from "../src/blocks";
+import { elementToBlocks, cleanText, type Element } from "../src/blocks";
 
+// 타입 전용 변경: 예전에는 워크스루타입스(@cloudflare/workers-types)의 앰비언트 Element를
+// 가리켰는데, blocks.ts가 linkedom의 실제 Element 타입을 쓰도록 바뀌면서 그 둘이 서로 다른
+// (호환되지 않는) 타입이 됐다. elementToBlocks에 실제로 넘기는 값과 같은 타입으로 맞춘다 —
+// 테스트 로직/단정문은 그대로다.
 function rootOf(html: string): Element {
   const { document } = parseHTML(`<div id="root">${html}</div>`);
   return document.getElementById("root")!;

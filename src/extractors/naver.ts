@@ -1,5 +1,5 @@
 import { parseHTML } from "linkedom";
-import { cleanText, elementToBlocks, type ExtractResult } from "../blocks";
+import { cleanText, elementToBlocks, type Document, type ExtractResult } from "../blocks";
 import { ExtractError } from "../errors";
 
 export interface NaverPost {
@@ -25,7 +25,10 @@ export function postViewUrl(post: NaverPost): string {
 }
 
 export function parseNaverPost(html: string): ExtractResult {
-  const { document } = parseHTML(html);
+  // parseHTML의 반환 타입은 linkedom 자체 .d.ts 내부의 미해석 전역 이름(Window) 때문에
+  // 사실상 any로 새어나온다. blocks.ts가 재수출하는 linkedom 실제 Document 타입으로
+  // 명시해서 아래 querySelector/getElementById 호출들이 타입 체크를 받도록 한다.
+  const document: Document = parseHTML(html).document;
 
   // SmartEditor ONE
   const main = document.querySelector(".se-main-container");

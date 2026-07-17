@@ -1,3 +1,25 @@
+// 이 파일이 실제로 다루는 DOM 객체는 linkedom(parseHTML)이 만든 것들이다.
+// 그런데 linkedom 패키지가 공개 export("linkedom")로 내보내는 Element/Node/Document는
+// 실제 DOM 메서드가 전혀 없는 빈 "facade" 함수 타입(예: `function Element(): void`)이라
+// querySelectorAll/childNodes/children 같은 멤버가 잡히지 않는다. 진짜 구조(ParentNode
+// 믹스인을 통해 querySelectorAll/children/closest 등을 갖는 클래스)를 가진 선언은
+// linkedom의 package.json "exports" 맵에 노출되지 않은 내부 경로(types/esm/interface/*)에
+// 있어서, 상대 경로로 직접 가져온다.
+//
+// 주의: 이 내부 .d.ts들 자신은 `@implements globalThis.Element` 같은 JSDoc으로
+// lib.dom.d.ts의 전역 타입을 참조하도록 작성돼 있다. 이 프로젝트는 tsconfig에 "dom" lib을
+// 추가하지 않으므로(추가하면 src/index.ts, src/fetchPage.ts 같은 Worker 코드가 window/document
+// 등 런타임에 실제로 존재하지 않는 브라우저 전역까지 타입상 허용해버린다) 그 참조들은 내부적으로
+// 깨져 있다. 하지만 tsconfig의 "skipLibCheck": true가 .d.ts 파일 내부 오류 검사 자체를
+// 건너뛰므로, 그 오류들은 드러나지 않고 이 파일들이 실제로 선언하는 구조적 타입(멤버 목록)만
+// 그대로 가져다 쓸 수 있다. 타입 전용(import type) import라 런타임 동작에는 전혀 영향이 없다.
+import type { Element } from "../node_modules/linkedom/types/esm/interface/element.js";
+import type { Node } from "../node_modules/linkedom/types/esm/interface/node.js";
+import type { Document } from "../node_modules/linkedom/types/esm/interface/document.js";
+
+// 다른 모듈(extractors/*)이 각자 이 fragile한 상대 경로를 반복하지 않도록 여기서 재수출한다.
+export type { Element, Node, Document };
+
 export type Block =
   | { type: "heading"; level: number; text: string }
   | { type: "paragraph"; text: string }
@@ -110,7 +132,11 @@ export function elementToBlocks(root: Element): Block[] {
       pushImage();
     }
 
-    const directItems = Array.from(listEl.children).filter(
+    // listEl.children는 실제로는 concrete한 linkedom NodeList(=Array<any>)라 Array.from()이
+    // any[]를 돌려주지만, 그 상태로 li.children을 다시 Array.from()에 넘기면(위 for 루프)
+    // 인자 타입이 정확히 `any`(구체 타입이 아님)라 제네릭 추론이 unknown[]으로 빠진다.
+    // 여기서 Element[]로 명시해두면 li가 Element로 좁혀져 그 문제가 연쇄되지 않는다.
+    const directItems: Element[] = Array.from(listEl.children).filter(
       (c) => c.tagName.toLowerCase() === "li",
     );
 
@@ -132,7 +158,14 @@ export function elementToBlocks(root: Element): Block[] {
   const walk = (el: Element) => {
     // 블록 요소를 만나기 전까지의 텍스트 노드 + 인라인 요소(및 그 안의 단독 이미지)를
     // 문서 순서대로 모아두는 버퍼. 블록 요소를 만나거나 순회가 끝나면 하나의 문단으로 flush.
-    let buffer: Node[] = [];
+    // 버퍼에는 순수 텍스트 노드(Node)와 인라인 요소(Element)가 섞여 들어온다.
+    // linkedom의 실제 선언에서는 ParentNode.contains(node)가 필수 인자를 받도록
+    // 재선언되어 있어 Node.contains()(무인자)와 시그니처가 어긋나고, 그 결과 TS 구조적
+    // 타이핑상 Element가 Node에 대입 불가능하다고 판단된다(우리는 contains()를 전혀 쓰지
+    // 않으므로 실제로는 무해한 linkedom 자체의 타입 선언 불일치). Node만으로 선언하면
+    // Element를 담을 때마다 이 문제에 부딪히므로, 실제로 들어오는 두 가지 타입을 그대로
+    // 합집합으로 선언한다.
+    let buffer: (Node | Element)[] = [];
 
     const flushBuffer = () => {
       if (buffer.length === 0) return;

@@ -81,9 +81,12 @@ async function readBodyLimited(res: Response, maxBytes: number): Promise<string>
       }
       chunks.push(value);
     }
-  } catch {
-    // 예산 만료로 인한 abort(reader.read()/cancel() 거부)를 포함해 바디 읽기 중
-    // 발생하는 모든 오류를 다른 fetch 실패와 동일하게 FETCH_FAILED/502로 통일한다.
+  } catch (e) {
+    // 5MB 초과 시 위에서 이미 던진 ExtractError는 그대로 다시 던진다 (동일 오류를 한 번
+    // 더 감싸 새 인스턴스로 바꾸지 않음 — 나중에 원인(cause) 등을 실을 수도 있는 정보 손실 방지).
+    // 예산 만료로 인한 abort(reader.read()/cancel() 거부) 등 예기치 못한 스트림 오류만
+    // 다른 fetch 실패와 동일하게 FETCH_FAILED/502로 통일한다.
+    if (e instanceof ExtractError) throw e;
     throw FETCH_FAILED();
   }
   const buf = new Uint8Array(total);

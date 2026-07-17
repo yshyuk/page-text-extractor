@@ -126,4 +126,39 @@ describe("fetchHtml", () => {
       502,
     );
   });
+
+  it("converts an abort that fires mid-body-stream into FETCH_FAILED/502, not a raw DOMException", async () => {
+    // 헤더는 즉시 도착하지만(응답 자체는 바로 resolve), 바디는 5ms마다 무한히 드립되는
+    // ReadableStream이라 자연 종료되지 않는다. 공유 데드라인(20ms)이 스트림을 읽는 도중
+    // 소진되면, 실제 fetch 구현체가 그러듯 바디 스트림의 컨트롤러도 abort와 함께 에러난다.
+    // readBodyLimited가 이 abort를 삼켜 FETCH_FAILED/502로 변환하지 못하면(하드닝 회귀),
+    // 가공되지 않은 DOMException/TimeoutError가 호출자에게 그대로 새어나가야 한다.
+    const BODY_TIMEOUT_MS = 20;
+    const DRIP_INTERVAL_MS = 5;
+    const mockFetch = (async (_input: RequestInfo | URL, init?: RequestInit) => {
+      const signal = init?.signal;
+      const stream = new ReadableStream<Uint8Array>({
+        start(controller) {
+          let stopped = false;
+          const drip = () => {
+            if (stopped) return;
+            controller.enqueue(new TextEncoder().encode("x"));
+            setTimeout(drip, DRIP_INTERVAL_MS);
+          };
+          drip();
+          signal?.addEventListener("abort", () => {
+            stopped = true;
+            controller.error(new DOMException("The operation was aborted.", "TimeoutError"));
+          });
+        },
+      });
+      return new Response(stream, { headers: { "content-type": "text/html" } });
+    }) as FetchFn;
+
+    await expectError(
+      fetchHtml(new URL("https://example.com/"), mockFetch, BODY_TIMEOUT_MS),
+      "FETCH_FAILED",
+      502,
+    );
+  });
 });

@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>텍스트 추출기</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <main class="container">
+    <header class="hero">
+      <h1>텍스트 추출기</h1>
+      <p class="subtitle">웹 페이지 주소를 붙여넣으면 본문 텍스트만 깔끔하게 추출해요.</p>
+    </header>
+
+    <form id="extract-form" class="input-row">
+      <input
+        id="url-input"
+        type="url"
+        placeholder="https://blog.naver.com/..."
+        autocomplete="off"
+        required
+      >
+      <button id="submit-btn" type="submit">추출</button>
+    </form>
+
+    <div id="status" class="status" role="status" aria-live="polite" hidden></div>
+
+    <article id="result" class="result" hidden>
+      <div class="result-toolbar">
+        <button id="copy-btn" type="button">전체 복사</button>
+      </div>
+      <h2 id="result-title"></h2>
+      <p id="result-meta" class="meta"></p>
+      <div id="result-body"></div>
+    </article>
+
+    <footer class="footer">
+      <p>추출된 콘텐츠의 저작권은 원 저작자에게 있습니다. 이 서비스는 결과를 저장하지 않습니다.</p>
+    </footer>
+  </main>
+  <script src="/app.js"></script>
+</body>
+</html>

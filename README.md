@@ -8,29 +8,57 @@ URL을 붙여넣으면 해당 페이지의 본문 텍스트만 추출해 보여�
 
 ## 사용법
 
-**가장 쉬운 방법 (macOS):** Finder에서 `start.command`를 더블클릭.
-서버가 뜨고 브라우저가 자동으로 열린다. 다 쓰면 열린 터미널 창을 닫으면 서버도 함께 종료된다.
-(처음 한 번은 의존성 설치로 1~2분 걸린다. node/npm이 없으면 안내 메시지가 뜬다.)
+**필요한 것**: Node.js 18 이상. (설치돼 있지 않으면 `start.command`가 안내한다.)
+
+**가장 쉬운 방법 (macOS)** — Finder에서 `start.command` 더블클릭:
+
+1. 서버가 뜨고 브라우저가 자동으로 열린다 (`http://localhost:8787`)
+2. 입력창에 URL을 붙여넣고 **추출** 버튼
+3. 본문 텍스트가 서식 있는 형태로 표시된다. "전체 복사"로 플레인 텍스트 복사 가능
+4. 다 쓰면 열린 터미널 창을 닫으면 서버도 함께 종료된다
+
+(처음 한 번은 의존성 설치·빌드로 1~2분 걸린다.)
 
 **터미널로 직접:**
 
 ```bash
 npm install
-npm run dev     # 빌드 후 http://localhost:8787 — 필요할 때만 띄워서 사용
+npm run dev     # 빌드(esbuild) 후 http://localhost:8787 실행
 ```
 
-빌드와 실행을 나눠서 하고 싶다면:
+빌드와 실행을 나눠서 하려면:
 
 ```bash
-npm run build   # esbuild로 src/server.ts → dist/server.mjs 번들
-npm start        # node dist/server.mjs
+npm run build   # src/server.ts → dist/server.mjs 번들
+npm start       # node dist/server.mjs
 ```
 
-브라우저에서 열고 URL을 붙여넣으면 끝. 결과는 어디에도 저장되지 않는다.
+결과는 어디에도 저장되지 않는다. 서버는 **127.0.0.1(localhost)에만 바인딩**한다 — 같은
+네트워크의 다른 기기에서는 접근할 수 없다. 레이트 리미터가 없는데도(아래 참고) 안전한 이유가
+바로 이 바인딩이다: loopback만 듣기 때문에 이 도구를 실행하는 로컬 사용자 본인만 호출할 수 있다.
 
-서버는 **127.0.0.1(localhost)에만 바인딩**한다. 같은 네트워크의 다른 기기에서는 접근할 수
-없다. 레이트 리미터가 없는데도(아래 참고) 안전한 이유가 바로 이 바인딩이다 — loopback만
-듣기 때문에 이 도구를 실행하는 로컬 사용자 본인만 호출할 수 있다.
+## 동작 구조
+
+URL 하나가 들어와서 블록 배열로 나가기까지의 흐름:
+
+```mermaid
+flowchart TD
+    B["브라우저 UI · public/<br/>textContent로만 렌더링 (XSS 방어)"]
+    B -->|"POST /api/extract"| S["server.ts · Node HTTP<br/>127.0.0.1 전용 · 저장 없음"]
+    S --> V["validate.ts<br/>URL 검증 · SSRF 방어"]
+    V --> FP["fetchPage.ts<br/>대상 페이지 fetch<br/>10초 · 5MB · 리다이렉트 매 홉 재검증"]
+    FP --> D{"네이버 블로그?"}
+    D -->|"예"| NV["extractors/naver.ts<br/>SmartEditor ONE / 구버전"]
+    D -->|"아니오"| GN["extractors/generic.ts<br/>Mozilla Readability"]
+    NV --> BL["blocks.ts<br/>DOM → 구조화 블록 배열<br/>이미지는 위치만 표시"]
+    GN --> BL
+    BL -->|"블록 JSON 응답"| B
+```
+
+- **입력**: 브라우저에서 URL을 `POST /api/extract`로 전송
+- **검증·수집**: `validate.ts`가 SSRF를 막고, `fetchPage.ts`가 타임아웃·크기 제한 아래 안전하게 가져온다
+- **추출**: 네이버 블로그면 전용 추출기, 그 외는 Readability로 라우팅
+- **변환·응답**: `blocks.ts`가 DOM을 타입 있는 블록 배열로 바꿔 JSON으로 반환하고, 프론트는 `textContent`로만 렌더링
 
 ## 운영 방침 — 왜 배포하지 않는가
 

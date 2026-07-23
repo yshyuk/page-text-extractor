@@ -16,10 +16,21 @@ URL을 붙여넣으면 해당 페이지의 본문 텍스트만 추출해 보여�
 
 ```bash
 npm install
-npm run dev     # http://localhost:8787 — 필요할 때만 띄워서 사용
+npm run dev     # 빌드 후 http://localhost:8787 — 필요할 때만 띄워서 사용
+```
+
+빌드와 실행을 나눠서 하고 싶다면:
+
+```bash
+npm run build   # esbuild로 src/server.ts → dist/server.mjs 번들
+npm start        # node dist/server.mjs
 ```
 
 브라우저에서 열고 URL을 붙여넣으면 끝. 결과는 어디에도 저장되지 않는다.
+
+서버는 **127.0.0.1(localhost)에만 바인딩**한다. 같은 네트워크의 다른 기기에서는 접근할 수
+없다. 레이트 리미터가 없는데도(아래 참고) 안전한 이유가 바로 이 바인딩이다 — loopback만
+듣기 때문에 이 도구를 실행하는 로컬 사용자 본인만 호출할 수 있다.
 
 ## 운영 방침 — 왜 배포하지 않는가
 
@@ -44,18 +55,20 @@ npm run dev     # http://localhost:8787 — 필요할 때만 띄워서 사용
 
 ### 공개 배포를 하려면 (권장하지 않음)
 
-`npm run deploy`가 동작하긴 하지만 그대로 쓰지 말 것. 최소한 이것부터:
+코드 자체는 Node 서버라 어디든 올릴 수 있지만 그러지 말 것. 최소한 이것부터:
 
 1. **변호사 자문** — 국내 포털 상대로는 판례가 사업자에게 우호적이지 않다
 2. **대상 사이트 약관 확인** — 특히 네이버 이용약관의 자동화 수집 조항
 3. **robots.txt 런타임 체크 추가** — 법적 방패라기보다 "고의성 없음"의 근거
-4. **접근 제한** — Cloudflare Access(Zero Trust) 등으로 인증을 걸면 코드 변경 없이 개인용 포지션 유지 가능
+4. **접근 제한** — 인증·방화벽 등으로 접근을 걸면 코드 변경 없이 개인용 포지션 유지 가능
+5. **레이트 리미터 재도입** — 지금은 loopback 바인딩만 믿고 뺐다. 외부에 열면 반드시 필요
 
 ### 이 코드를 다른 서버에 올리지 말 것
 
-이 도구는 **임의의 사용자 입력 URL을 서버가 fetch**한다. Cloudflare Workers 샌드박스는
-내부망이 없어서 SSRF가 뚫려도 닿을 곳이 없지만, 내부망·DB·시크릿이 있는 서버에 올리면
-`src/validate.ts` 한 겹이 그 전부를 지키는 유일한 방어가 된다. 옮기지 말 것.
+이 도구는 **임의의 사용자 입력 URL을 서버가 fetch**한다. 지금은 `127.0.0.1`에만 바인딩되고
+레이트 리미터가 없는 로컬 단일 사용자 도구라는 전제 위에서만 안전하다. 내부망·DB·시크릿이
+있는 서버에 그대로 올리거나 바인딩을 `0.0.0.0`으로 바꾸면, `src/validate.ts` 한 겹이 SSRF를
+막는 유일한 방어가 되고 남용을 막을 수단도 없어진다. 옮기지 말 것.
 
 ## 설계상의 선택
 
@@ -69,20 +82,14 @@ npm run dev     # http://localhost:8787 — 필요할 때만 띄워서 사용
 ## 개발
 
 ```bash
-npm test         # 63개 테스트
+npm test         # 61개 테스트
 npm run typecheck # tsc --noEmit — 반드시 통과해야 함
+npm run build     # esbuild → dist/server.mjs
 ```
-
-테스트 실행 시 나오는 두 줄은 알려진 아티팩트이며 무시해도 된다:
-- `[mf:warn] ... compatibility-date` — 로컬 workerd가 `wrangler.jsonc`의 `compatibility_date`보다 오래됨. 프로덕션 기준으로는 이 날짜가 맞다
-- `"unsafe" fields are experimental` — rate limit 바인딩 선언 방식상 불가피
-
-`wrangler`는 `4.107.1`로 고정되어 있다. 4.108+는 `@cloudflare/workers-types` v5를 요구하는데
-이 프로젝트는 v4를 고정하고 있어서 충돌한다. 올리려면 둘을 같이 올려야 한다.
 
 ## 구조
 
-- `src/index.ts` — Worker 엔트리 (정적 자산 + `POST /api/extract` + rate limit + 에러 매핑)
+- `src/server.ts` — Node HTTP 서버 엔트리 (정적 자산 + `POST /api/extract` + 에러 매핑, `127.0.0.1` 바인딩)
 - `src/extract.ts` — 추출 오케스트레이터 (네이버/범용 라우팅)
 - `src/extractors/naver.ts` — 네이버 블로그 전용 추출기 (SmartEditor ONE + 구버전 에디터)
 - `src/extractors/generic.ts` — Readability 범용 추출기
@@ -93,6 +100,16 @@ npm run typecheck # tsc --noEmit — 반드시 통과해야 함
 - `public/` — 단일 페이지 프론트엔드
 
 설계·계획 문서는 `docs/superpowers/`에 있다.
+
+## License
+
+MIT — 자세한 내용은 [LICENSE](./LICENSE) 참고.
+
+코드 라이선스와 "무엇을 추출하느냐"의 법적 포지션은 별개다. 코드는 자유롭게 가져다 써도
+되지만, 위 [운영 방침](#운영-방침--왜-배포하지-않는가)에서 설명한 스크래핑 관련 판단(저작권
+사적이용, 약관, robots.txt)은 이 코드를 어떻게 배포·운영하느냐에 따라 달라지는 별도의
+문제다. MIT 라이선스가 있다고 해서 이 도구를 공개 서비스로 올려도 된다는 뜻은 아니다 —
+여전히 권장하지 않는다.
 
 ## 알려진 한계
 

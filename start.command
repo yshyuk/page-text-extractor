@@ -48,15 +48,19 @@ if [ ! -d node_modules ]; then
 fi
 
 # ── 서버 실행 + 종료 처리 ────────────────────────────────────────
+# npm run dev = 빌드(esbuild) 후 node dist/server.mjs 실행. 빌드는 몇 초면 끝난다.
 echo "🚀 서버를 시작합니다..."
 npm run dev >/tmp/page-text-extractor-dev.log 2>&1 &
 SERVER_PID=$!
 
 # 창을 닫거나 Ctrl-C를 누르면 서버 프로세스를 정리한다.
+# npm run dev는 "npm run build && node dist/server.mjs"라 실제 서버는 SERVER_PID(npm)의
+# 손자 프로세스일 수 있다 — 신호가 전달되지 않는 셸에서도 확실히 죽도록 커맨드라인으로도 잡는다.
 cleanup() {
   echo ""
   echo "🛑 서버를 종료합니다."
   kill "$SERVER_PID" 2>/dev/null || true
+  pkill -f "dist/server\.mjs" 2>/dev/null || true
   wait "$SERVER_PID" 2>/dev/null || true
 }
 trap cleanup EXIT INT TERM
